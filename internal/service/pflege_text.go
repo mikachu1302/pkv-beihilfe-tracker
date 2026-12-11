@@ -2,9 +2,11 @@ package service
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/mikachu1302/pkv-beihilfe-tracker/internal/export"
+	"github.com/mikachu1302/pkv-beihilfe-tracker/internal/model"
 	"github.com/mikachu1302/pkv-beihilfe-tracker/internal/money"
 )
 
@@ -25,10 +27,16 @@ func (s *Service) PflegeMonatsText(jahr, monat int, person string) (string, erro
 		minSum  int
 		centSum money.Cents
 	)
+	faelle := make([]model.PflegeFall, 0)
 	for _, f := range s.data.Pflege {
 		if f.Deleted || f.Von.Year() != jahr || int(f.Von.Time().Month()) != monat {
 			continue
 		}
+		faelle = append(faelle, f)
+	}
+	sort.Slice(faelle, func(i, j int) bool { return faelle[i].Von.Before(faelle[j].Von) })
+
+	for _, f := range faelle {
 		if person != "" && f.Person != "" && f.Person != person {
 			continue
 		}

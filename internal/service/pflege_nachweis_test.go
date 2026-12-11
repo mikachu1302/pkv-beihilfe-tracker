@@ -102,6 +102,9 @@ func TestPflegeMonatsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.Index(text, "2026-04-02") > strings.Index(text, "2026-04-10") {
+		t.Errorf("nicht nach Datum sortiert: %q", text)
+	}
 	if !strings.Contains(text, "2026-04-02\t4,50 h\t60.00 €") || !strings.Contains(text, "ganztägig") ||
 		!strings.Contains(text, "Summe\t4,50 h\t260.00 €") {
 		t.Errorf("%q", text)
