@@ -33,10 +33,10 @@ func Schema(s *model.Settings) json.RawMessage {
 	for _, f := range filterFields {
 		value := map[string]any{"type": "string"}
 		if v := vals[f]; v != nil {
-			value = map[string]any{"enum": v}
+			value = map[string]any{"type": "string", "enum": v}
 		}
 		filters = append(filters, map[string]any{"type": "object",
-			"properties":           map[string]any{"feld": map[string]any{"const": f}, "wert": value},
+			"properties":           map[string]any{"feld": map[string]any{"type": "string", "enum": []string{f}}, "wert": value},
 			"required":             []string{"feld", "wert"},
 			"additionalProperties": false})
 	}
