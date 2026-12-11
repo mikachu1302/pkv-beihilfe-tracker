@@ -45,6 +45,9 @@ type PflegeFall struct {
 	Aufwand money.Cents `json:"aufwand,omitzero"`
 	// Variante: fremd, erwerb oder privat (siehe pflege.Variante).
 	Variante string `json:"variante,omitempty"`
+	// Person ist die pflegebedürftige Person; leer heißt: die aus den
+	// Stammdaten.
+	Person string `json:"person,omitempty"`
 	// Minuten ist die Dauer einer stundenweisen Verhinderung; Ganztag kennzeichnet
 	// die ganztägige (Urlaub, Krankheit), für die nur Tage zählen.
 	Minuten    int          `json:"minuten,omitempty"`

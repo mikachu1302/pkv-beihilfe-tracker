@@ -27,7 +27,7 @@ export default function Pflege() {
         }
     }
 
-    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; entgelt: string; aufwand: string; variante: string; minuten: number; ganztag: boolean}) {
+    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; entgelt: string; aufwand: string; variante: string; minuten: number; ganztag: boolean; person: string}) {
         setEditID(f.id);
         setArt(f.art === "kurzzeit" ? "kurzzeit" : "verhinderung");
         setGrad(String(f.pflegegrad));
@@ -38,8 +38,26 @@ export default function Pflege() {
         setVariante(f.variante || "privat");
         setStunden(f.minuten ? String(f.minuten / 60).replace(".", ",") : "");
         setGanztag(f.ganztag);
+        setPerson(f.person ?? "");
         setErgebnis(null);
         window.scrollTo({top: 0});
+    }
+
+    async function dkvKopieren() {
+        setError("");
+        setFehlerHinweis("");
+        try {
+            const text = await Svc.PflegeMonatsText(werteJahr, Number(monat), personFilter) ?? "";
+            setDkvText(text);
+            // Ohne Zwischenablage bleibt der Text zum Markieren stehen.
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch {
+                setFehlerHinweis("Zwischenablage gesperrt – Text bitte markieren und kopieren.");
+            }
+        } catch (e) {
+            setError(errMsg(e));
+        }
     }
 
     async function nachweisDrucken() {
@@ -56,7 +74,7 @@ export default function Pflege() {
         setBusy(true);
         await aktion(() => Svc.PflegeFallSpeichern({id: editID, art, pflegegrad: Number(grad), von, bis,
             entgelt, aufwand, variante, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf,
-            minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag}));
+            minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag, person}));
         setEditID("");
         setBusy(false);
     }
@@ -70,6 +88,8 @@ export default function Pflege() {
     const [variante, setVariante] = useState("privat");
     const [stunden, setStunden] = useState("");
     const [ganztag, setGanztag] = useState(false);
+    const [person, setPerson] = useState("");
+    const [personFilter, setPersonFilter] = useState("");
     const [tage, setTage] = useState("0");
     const [verbraucht, setVerbraucht] = useState("");
     const [gegen, setGegen] = useState("");
@@ -81,6 +101,8 @@ export default function Pflege() {
     const [teil, setTeil] = useState<Record<string, string>>({});
     const [monat, setMonat] = useState(String(new Date().getMonth() + 1));
     const [nachweis, setNachweis] = useState<string[]>([]);
+    const [dkvText, setDkvText] = useState("");
+    const [fehlerHinweis, setFehlerHinweis] = useState("");
 
     async function rechnen() {
         setBusy(true);
@@ -89,7 +111,7 @@ export default function Pflege() {
         try {
             const dto: PflegeFallDTO = {art, pflegegrad: Number(grad), von, bis, entgelt, aufwand, variante,
                 verbrauchteTage: Number(tage), verbraucht, gegen, vorlauf,
-                minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag};
+                minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag, person};
             setErgebnis(await Svc.PflegeRechne(dto));
         } catch (e) {
             setError(errMsg(e));
@@ -98,6 +120,7 @@ export default function Pflege() {
         }
     }
 
+    const gefiltert = (stand?.faelle ?? []).filter(f => !personFilter || f.person === personFilter);
     const w: PflegeWerteDTO | undefined = werte.data;
 
     return (
@@ -147,6 +170,9 @@ export default function Pflege() {
                             <option value="verhinderung">Verhinderungspflege</option>
                             <option value="kurzzeit">Kurzzeitpflege</option>
                         </select>
+                    </Field>
+                    <Field label="Pflegebedürftige Person" hint="leer = Angabe aus den Einstellungen">
+                        <input value={person} onChange={e => setPerson(e.target.value)} />
                     </Field>
                     <Field label="Pflegegrad">
                         <select value={grad} onChange={e => setGrad(e.target.value)}>
@@ -219,24 +245,36 @@ export default function Pflege() {
                     </p>
                     {(stand.hinweise ?? []).map(h => <Notice key={h} kind="warn">{h}</Notice>)}
                     <div className="row">
-                        <Field label="Nachweis 341a für Monat">
+                        <Field label="Monat">
                             <select value={monat} onChange={e => setMonat(e.target.value)}>
                                 {Array.from({length: 12}, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
                             </select>
                         </Field>
-                        <button onClick={nachweisDrucken}>Nachweis als PDF erzeugen</button>
+                        <Field label="Person">
+                            <select value={personFilter} onChange={e => setPersonFilter(e.target.value)}>
+                                <option value="">alle</option>
+                                {(stand.personen ?? []).map(p => <option key={p} value={p}>{p}</option>)}
+                            </select>
+                        </Field>
+                        <button onClick={nachweisDrucken}>Nachweis 341a (PDF)</button>
+                        <button onClick={dkvKopieren}>Für DKV kopieren</button>
                     </div>
+                    {fehlerHinweis && <p className="muted small">{fehlerHinweis}</p>}
+                    {dkvText && (
+                        <pre style={{whiteSpace: "pre-wrap", fontFamily: "monospace", fontSize: 12}}>{dkvText}</pre>
+                    )}
+                    <p className="muted small">„Für DKV kopieren“ legt Datum, Stunden und Betrag des Monats in die Zwischenablage – für das Formular im Pflegedashboard.</p>
                     {nachweis.length > 0 && (
                         <Notice kind="good">
                             Erzeugt: {nachweis.join(", ")} – im Datenordner unter „nachweise“, zum Unterschreiben und Beilegen zum Beihilfeantrag (LBV 301).
                         </Notice>
                     )}
-                    {(stand.faelle ?? []).length === 0 && <p className="muted">Noch nichts erfasst.</p>}
-                    {(stand.faelle ?? []).length > 0 && (
+                    
+                    {(gefiltert ?? []).length > 0 && (
                         <table className="table">
                             <thead><tr><th>Zeitraum</th><th>Art</th><th>Kosten</th><th>Erstattung</th><th>Erstattet</th><th>Offen</th><th>Status</th><th/></tr></thead>
                             <tbody>
-                            {(stand.faelle ?? []).map(f => (
+                            {(gefiltert ?? []).map(f => (
                                 <tr key={f.id}>
                                     <td>{f.von} – {f.bis}</td>
                                     <td>{f.art === "kurzzeit" ? "Kurzzeit" : "Verhinderung"}<br/><span className="muted small">{f.variante === "erwerb" ? "Angehörige, erwerbsmäßig" : f.variante === "privat" ? "Angehörige" : "fremd"}</span></td>

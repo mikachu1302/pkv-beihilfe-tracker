@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/mikachu1302/pkv-beihilfe-tracker/internal/civil"
@@ -26,6 +27,7 @@ type PflegeFallAnsichtDTO struct {
 	Variante       string `json:"variante"`
 	Minuten        int    `json:"minuten"`
 	Ganztag        bool   `json:"ganztag"`
+	Person         string `json:"person"`
 	Erstattung     string `json:"erstattung"`
 	Erstattet      string `json:"erstattet"`
 	Offen          string `json:"offen"`
@@ -46,6 +48,7 @@ type PflegeJahrDTO struct {
 	Offen       string                 `json:"offen"`
 	RestBudget  string                 `json:"restBudget"`
 	Hinweise    []string               `json:"hinweise"`
+	Personen    []string               `json:"personen"`
 }
 
 // PflegeJahr liefert die Fälle eines Jahres und den Stand von Budget und
@@ -62,7 +65,7 @@ func (s *Service) pflegeJahr(jahr int) (PflegeJahrDTO, error) {
 	if err != nil {
 		return PflegeJahrDTO{}, err
 	}
-	d := PflegeJahrDTO{Jahr: jahr, Faelle: []PflegeFallAnsichtDTO{}, Hinweise: []string{},
+	d := PflegeJahrDTO{Jahr: jahr, Faelle: []PflegeFallAnsichtDTO{}, Hinweise: []string{}, Personen: []string{},
 		Budget: money.Cents(z.GemeinsamerJahresbetrag).String()}
 
 	var abgerechnet, offen money.Cents
@@ -72,10 +75,13 @@ func (s *Service) pflegeJahr(jahr int) (PflegeJahrDTO, error) {
 		if f.Deleted || f.Von.Year() != jahr {
 			continue
 		}
+		if f.Person != "" && !slices.Contains(d.Personen, f.Person) {
+			d.Personen = append(d.Personen, f.Person)
+		}
 		d.Faelle = append(d.Faelle, PflegeFallAnsichtDTO{
 			ID: f.ID, Art: string(f.Art), Pflegegrad: f.Pflegegrad, Von: f.Von.String(), Bis: f.Bis.String(),
 			Kosten: f.Kosten.String(), Entgelt: f.Entgelt.String(), Aufwand: f.Aufwand.String(),
-			Variante: f.Variante, Minuten: f.Minuten, Ganztag: f.Ganztag, Erstattung: f.Erstattung.String(), Erstattet: f.Erstattet.String(),
+			Variante: f.Variante, Minuten: f.Minuten, Ganztag: f.Ganztag, Person: f.Person, Erstattung: f.Erstattung.String(), Erstattet: f.Erstattet.String(),
 			Offen: f.OffenBetrag().String(), Status: string(f.Status), Angehoerig: f.Angehoerig,
 			Erwerbsmaessig: f.Erwerbsmaessig, Note: f.Note,
 		})
@@ -160,7 +166,7 @@ func (s *Service) PflegeFallSpeichern(in PflegeFallDTO) (PflegeJahrDTO, error) {
 		Art: model.PflegeArt(in.Art), Pflegegrad: in.Pflegegrad, Von: von,
 		Entgelt: mustCents(in.Entgelt), Aufwand: mustCents(in.Aufwand),
 		Erstattung: mustCents(e.Summe), Variante: in.Variante, Vorlauf: in.Vorlauf,
-		Status: status, Note: in.Note, Minuten: in.Minuten, Ganztag: in.Ganztag,
+		Status: status, Note: in.Note, Minuten: in.Minuten, Ganztag: in.Ganztag, Person: in.Person,
 	}
 	fall.Kosten = fall.Entgelt + fall.Aufwand
 	fall.Angehoerig = in.Variante != "" && in.Variante != "fremd"

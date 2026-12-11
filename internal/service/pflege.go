@@ -41,6 +41,7 @@ type PflegeFallDTO struct {
 	Variante        string `json:"variante"`
 	Minuten         int    `json:"minuten"`
 	Ganztag         bool   `json:"ganztag"`
+	Person          string `json:"person,omitempty"`
 	VerbrauchteTage int    `json:"verbrauchteTage"`
 	VerbrauchtCent  string `json:"verbraucht"`
 	GegenCent       string `json:"gegen"` // schon verbrauchte Kurzzeit- bzw. Verhinderungspflege

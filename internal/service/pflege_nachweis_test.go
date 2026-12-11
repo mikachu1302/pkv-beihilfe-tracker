@@ -83,3 +83,31 @@ func TestPflegeNachweisLeererMonat(t *testing.T) {
 		t.Error("leerer Monat muss scheitern")
 	}
 }
+
+// Der Text für das DKV-Dashboard listet Datum, Stunden und Betrag, mit Summe.
+func TestPflegeMonatsText(t *testing.T) {
+	s := newTestService(t)
+	a := pflegeFall("60")
+	a.Von, a.Bis, a.Minuten, a.Person = "2026-04-02", "2026-04-02", 270, "Marta Quartier"
+	if _, err := s.PflegeFallSpeichern(a); err != nil {
+		t.Fatal(err)
+	}
+	b := pflegeFall("200")
+	b.Von, b.Bis, b.Ganztag, b.Person = "2026-04-10", "2026-04-12", true, "Marta Quartier"
+	if _, err := s.PflegeFallSpeichern(b); err != nil {
+		t.Fatal(err)
+	}
+
+	text, err := s.PflegeMonatsText(2026, 4, "Marta Quartier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "2026-04-02\t4,50 h\t60.00 €") || !strings.Contains(text, "ganztägig") ||
+		!strings.Contains(text, "Summe\t4,50 h\t260.00 €") {
+		t.Errorf("%q", text)
+	}
+	// Andere Person blendet die Fälle aus.
+	if _, err := s.PflegeMonatsText(2026, 4, "Andere"); err == nil {
+		t.Error("andere Person muss leer sein")
+	}
+}
