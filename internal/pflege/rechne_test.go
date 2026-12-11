@@ -96,17 +96,17 @@ func TestHalbesPflegegeld(t *testing.T) {
 func TestVerhinderungAngehoerige(t *testing.T) {
 	// Angehörige ohne Erwerbsmäßigkeit: höchstens zwei Monatsbeträge.
 	e, err := Verhinderung(3, Ersatzpflege{
-		Von: tag("2026-04-01"), Bis: tag("2026-04-14"), Kosten: 300000, Angehoerig: true,
+		Von: tag("2026-04-01"), Bis: tag("2026-04-14"), Entgelt: 300000, Variante: AngehoerigPrivat,
 	}, 0, 0, 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := 59900 * 2; e.Erstattung != want {
-		t.Errorf("Grenze: %d, want %d", e.Erstattung, want)
+	if want := 59900 * 2; e.Erstattung != want || e.Grenze != want {
+		t.Errorf("Grenze: %d/%d, want %d", e.Erstattung, e.Grenze, want)
 	}
 	// Erwerbsmäßig: der Gemeinsame Jahresbetrag.
 	e, err = Verhinderung(3, Ersatzpflege{
-		Von: tag("2026-04-01"), Bis: tag("2026-04-14"), Kosten: 300000, Angehoerig: true, Erwerbsmaessig: true,
+		Von: tag("2026-04-01"), Bis: tag("2026-04-14"), Entgelt: 300000, Variante: AngehoerigErwerb,
 	}, 0, 0, 0, true)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestVerhinderungAngehoerige(t *testing.T) {
 func TestVerhinderungGrenzen(t *testing.T) {
 	// Acht Wochen: der 57. Tag fällt weg.
 	e, err := Verhinderung(2, Ersatzpflege{
-		Von: tag("2026-01-01"), Bis: tag("2026-03-31"), Kosten: 400000,
+		Von: tag("2026-01-01"), Bis: tag("2026-03-31"), Entgelt: 400000,
 	}, 50, 0, 0, true)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestVerhinderungGrenzen(t *testing.T) {
 	}
 	// Gemeinsamer Jahresbetrag durch die Kurzzeitpflege aufgebraucht.
 	e, err = Verhinderung(4, Ersatzpflege{
-		Von: tag("2026-02-01"), Bis: tag("2026-02-05"), Kosten: 40000,
+		Von: tag("2026-02-01"), Bis: tag("2026-02-05"), Entgelt: 40000,
 	}, 0, 0, 353900, true)
 	if err != nil {
 		t.Fatal(err)
@@ -139,12 +139,12 @@ func TestVerhinderungGrenzen(t *testing.T) {
 	}
 	// Sechs Monate Vorpflege: bis 30.06.2025 Pflicht.
 	if _, err = Verhinderung(3, Ersatzpflege{
-		Von: tag("2025-06-01"), Bis: tag("2025-06-10"), Kosten: 10000,
+		Von: tag("2025-06-01"), Bis: tag("2025-06-10"), Entgelt: 10000,
 	}, 0, 0, 0, false); !errors.Is(err, ErrVorlauf) {
 		t.Errorf("Vorlauf: %v", err)
 	}
 	if _, err = Verhinderung(3, Ersatzpflege{
-		Von: tag("2025-07-01"), Bis: tag("2025-07-10"), Kosten: 10000,
+		Von: tag("2025-07-01"), Bis: tag("2025-07-10"), Entgelt: 10000,
 	}, 0, 0, 0, false); err != nil {
 		t.Errorf("Vorlauf ab 07/2025: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestVerhinderungGrenzen(t *testing.T) {
 // Die Antragsfrist: ab 2026 nur bis zum Ende des Folgejahres.
 func TestAntragsfrist(t *testing.T) {
 	e, err := Verhinderung(2, Ersatzpflege{
-		Von: tag("2026-08-01"), Bis: tag("2026-08-07"), Kosten: 10000,
+		Von: tag("2026-08-01"), Bis: tag("2026-08-07"), Entgelt: 10000,
 	}, 0, 0, 0, true)
 	if err != nil {
 		t.Fatal(err)
@@ -180,5 +180,42 @@ func TestKurzzeitUndWeitereBetraege(t *testing.T) {
 	z, _ := Regeln(tag("2026-01-01"))
 	if z.GemeinschaftlichesWohnen != 45000 || z.Wohnumfeld != 418000 {
 		t.Errorf("2026: %+v", z)
+	}
+}
+
+// Aufwendungen gehen bei Angehörigen über die Monatsgrenze hinaus, aber nur
+// bis zum Jahresbetrag (§ 39 Abs. 3 S. 3, 4 SGB XI).
+func TestVerhinderungAufwandUeberGrenze(t *testing.T) {
+	e, err := Verhinderung(3, Ersatzpflege{
+		Von: tag("2026-04-01"), Bis: tag("2026-04-05"), Entgelt: 200000, Aufwand: 30000,
+		Variante: AngehoerigPrivat,
+	}, 0, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Entgelt auf 1.198 € gekappt, Aufwand voll, zusammen 1.228 €.
+	if want := 119800 + 30000; e.Erstattung != want {
+		t.Errorf("Erstattung: %d, want %d", e.Erstattung, want)
+	}
+	// Zusammen nicht über den Jahresbetrag.
+	e, err = Verhinderung(3, Ersatzpflege{
+		Von: tag("2026-04-01"), Bis: tag("2026-04-05"), Entgelt: 300000, Aufwand: 250000,
+		Variante: AngehoerigPrivat,
+	}, 0, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Erstattung != 353900 {
+		t.Errorf("Deckel: %d", e.Erstattung)
+	}
+	// Fremde Ersatzperson: kein Entgeltdeckel, nur das Jahresbudget.
+	e, err = Verhinderung(3, Ersatzpflege{
+		Von: tag("2026-04-01"), Bis: tag("2026-04-05"), Entgelt: 500000, Variante: Fremd,
+	}, 0, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Erstattung != 353900 || e.Grenze != 0 {
+		t.Errorf("fremd: %d / Grenze %d", e.Erstattung, e.Grenze)
 	}
 }

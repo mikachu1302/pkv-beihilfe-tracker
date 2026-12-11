@@ -67,13 +67,19 @@ func HalbesPflegegeld(grad int, von, bis time.Time, restTage int) (int, error) {
 	return z.PflegegeldBetrag(grad) * n / (Monatstage * 2), nil
 }
 
-// Ersatzpflege ist ein Verhinderungs- oder Kurzzeitpflegefall.
+// Ersatzpflege ist ein Verhinderungs- oder Kurzzeitpflegefall. Entgelt und
+// Aufwand sind getrennt, weil das Gesetz sie unterschiedlich behandelt:
+// Aufwendungen (Fahrt, Reinigung) sind bei Angehörigen auch über die
+// Monatsgrenze hinaus erstattungsfähig.
 type Ersatzpflege struct {
-	Von, Bis       time.Time
-	Kosten         int  // nachgewiesene Kosten in Cent
-	Angehoerig     bool // bis zum zweiten Grad verwandt/verschwägert oder im Haushalt lebend
-	Erwerbsmaessig bool // Ersatzpflege wird erwerbsmäßig ausgeübt
+	Von, Bis time.Time
+	Entgelt  int // Pflegeentgelt in Cent
+	Aufwand  int // nachgewiesene notwendige Aufwendungen in Cent
+	Variante Variante
 }
+
+// Kosten ist Entgelt plus Aufwand.
+func (v Ersatzpflege) Kosten() int { return v.Entgelt + v.Aufwand }
 
 // Ergebnis ist das, was die App anzeigen kann.
 type Ergebnis struct {
@@ -81,12 +87,13 @@ type Ergebnis struct {
 	Wochen     int
 	Erstattung int
 	Pflegegeld int // hälftiges Pflegegeld für die Tage
+	Grenze     int // Cent, 0 = keine besondere Grenze
 	Hinweise   []string
 }
 
-// VerhinderungsGrenze ist der Höchstbetrag, den die Pflegekasse bei
-// nicht erwerbsmäßiger Ersatzpflege durch Angehörige übernimmt: das Pflegegeld
-// für zwei Monate (§ 39 Abs. 3 S. 2 SGB XI).
+// VerhinderungsGrenze ist der Höchstbetrag, den die Pflegekasse bei nicht
+// erwerbsmäßiger Ersatzpflege durch Angehörige übernimmt: das Pflegegeld für
+// zwei Monate (§ 39 Abs. 3 S. 2 SGB XI).
 func VerhinderungsGrenze(z Zeitraum, grad int) int {
 	return z.PflegegeldBetrag(grad) * 2
 }
@@ -126,21 +133,31 @@ func Verhinderung(grad int, v Ersatzpflege, verbrauchteTage, verbrauchtCent, kur
 	if budget < 0 {
 		budget = 0
 	}
-	grenze := -1
-	if v.Angehoerig && !v.Erwerbsmaessig {
-		grenze = VerhinderungsGrenze(z, grad)
-		budget = min(budget, grenze)
-		e.Hinweise = append(e.Hinweise, fmt.Sprintf(
-			"Angehörige Ersatzpflege: höchstens das Pflegegeld für zwei Monate (%s €, § 39 Abs. 3 S. 2 SGB XI).",
-			euro(grenze)))
-	} else if v.Angehoerig {
-		e.Hinweise = append(e.Hinweise, "Erwerbsmäßige Ersatzpflege durch Angehörige: die volle Höhe ist möglich (§ 39 Abs. 3 S. 1 SGB XI).")
+
+	switch v.Variante {
+	case AngehoerigPrivat:
+		// Regelmäßig höchstens zwei Monatsbeträge Pflegegeld; notwendige
+		// Aufwendungen darüber hinaus, zusammen im Rahmen des Jahresbetrags.
+		e.Grenze = VerhinderungsGrenze(z, grad)
+		entgelt := min(v.Entgelt, e.Grenze)
+		e.Erstattung = min(entgelt+v.Aufwand, budget)
+		e.Hinweise = append(e.Hinweise,
+			fmt.Sprintf("Angehörige, nicht erwerbsmäßig: Pflegeentgelt regelmäßig höchstens %s € (Pflegegeld für zwei Monate, § 39 Abs. 3 S. 2 SGB XI).", euro(e.Grenze)))
+		if v.Aufwand > 0 {
+			e.Hinweise = append(e.Hinweise,
+				"Notwendige Aufwendungen sind darüber hinaus erstattungsfähig, zusammen höchstens bis zum Jahresbetrag (§ 39 Abs. 3 S. 3 und 4 SGB XI).")
+		}
+	case AngehoerigErwerb:
+		e.Erstattung = min(v.Kosten(), budget)
+		e.Hinweise = append(e.Hinweise,
+			"Angehörige, aber erwerbsmäßig: die volle Höhe des Jahresbetrags ist möglich (§ 39 Abs. 3 S. 1 SGB XI).")
+	default:
+		e.Erstattung = min(v.Kosten(), budget)
 	}
 
-	e.Erstattung = min(v.Kosten, budget)
-	if v.Kosten > budget {
+	if v.Kosten() > e.Erstattung {
 		e.Hinweise = append(e.Hinweise, fmt.Sprintf("Von %s € sind %s € erstattungsfähig; der Rest bleibt selbst zu tragen.",
-			euro(v.Kosten), euro(e.Erstattung)))
+			euro(v.Kosten()), euro(e.Erstattung)))
 	}
 
 	pf, err := HalbesPflegegeld(grad, v.Von, v.Bis, restTage)
@@ -159,7 +176,7 @@ func Verhinderung(grad int, v Ersatzpflege, verbrauchteTage, verbrauchtCent, kur
 }
 
 // Kurzzeitpflege rechnet eine Kurzzeitpflege: erstattungsfähiger Betrag und
-// hälftiges Pflegegeld.
+// hälftiges Pflegegeld. Die Variante der Ersatzperson spielt hier keine Rolle.
 func Kurzzeitpflege(grad int, v Ersatzpflege, verbrauchteTage, verbrauchtCent, verhinderungCent int) (Ergebnis, error) {
 	if grad < Grad2 || grad > Grad5 {
 		return Ergebnis{}, ErrPflegegrad
@@ -189,10 +206,10 @@ func Kurzzeitpflege(grad int, v Ersatzpflege, verbrauchteTage, verbrauchtCent, v
 	if budget < 0 {
 		budget = 0
 	}
-	e.Erstattung = min(v.Kosten, budget)
-	if v.Kosten > e.Erstattung {
+	e.Erstattung = min(v.Kosten(), budget)
+	if v.Kosten() > e.Erstattung {
 		e.Hinweise = append(e.Hinweise, fmt.Sprintf("Von %s € sind %s € erstattungsfähig; der Rest bleibt selbst zu tragen.",
-			euro(v.Kosten), euro(e.Erstattung)))
+			euro(v.Kosten()), euro(e.Erstattung)))
 	}
 
 	pf, err := HalbesPflegegeld(grad, v.Von, v.Bis, restTage)
@@ -242,7 +259,11 @@ func Pflegehilfsmittel(am time.Time) (int, error) {
 	return z.Pflegehilfsmittel, nil
 }
 
-// euro formatiert Cent als Euro-Betrag mit Komma.
+// euro formatiert Cent als Euro-Betrag mit Komma und Tausenderpunkt.
 func euro(cent int) string {
-	return fmt.Sprintf("%d,%02d", cent/100, cent%100)
+	ganz := fmt.Sprintf("%d", cent/100)
+	for i := len(ganz) - 3; i > 0; i -= 3 {
+		ganz = ganz[:i] + "." + ganz[i:]
+	}
+	return fmt.Sprintf("%s,%02d", ganz, cent%100)
 }

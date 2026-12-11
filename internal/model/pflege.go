@@ -34,11 +34,17 @@ type PflegeFall struct {
 	ID      string `json:"id"`
 	Deleted bool   `json:"deleted,omitempty"`
 
-	Art        PflegeArt    `json:"art"`
-	Pflegegrad int          `json:"pflegegrad"`
-	Von        civil.Date   `json:"von"`
-	Bis        civil.Date   `json:"bis"`
-	Kosten     money.Cents  `json:"kosten,omitzero"`
+	Art        PflegeArt   `json:"art"`
+	Pflegegrad int         `json:"pflegegrad"`
+	Von        civil.Date  `json:"von"`
+	Bis        civil.Date  `json:"bis"`
+	Kosten     money.Cents `json:"kosten,omitzero"`
+	// Entgelt ist das Pflegeentgelt, Aufwand sind nachgewiesene notwendige
+	// Aufwendungen (Fahrt, Reinigung). Kosten hält die Summe für alte Sätze.
+	Entgelt money.Cents `json:"entgelt,omitzero"`
+	Aufwand money.Cents `json:"aufwand,omitzero"`
+	// Variante: fremd, erwerb oder privat (siehe pflege.Variante).
+	Variante   string       `json:"variante,omitempty"`
 	Erstattung money.Cents  `json:"erstattung,omitzero"`
 	Erstattet  money.Cents  `json:"erstattet,omitzero"`
 	Status     PflegeStatus `json:"status"`
@@ -48,6 +54,24 @@ type PflegeFall struct {
 	Vorlauf        bool `json:"vorlauf,omitempty"`
 
 	Note string `json:"note,omitempty"`
+}
+
+// EntgeltUndAufwand füllt bei alten Sätzen Entgelt aus Kosten und leitet die
+// Variante aus den früheren Häkchen ab.
+func (f *PflegeFall) EntgeltUndAufwand() {
+	if f.Entgelt == 0 && f.Aufwand == 0 {
+		f.Entgelt = f.Kosten
+	}
+	if f.Variante == "" {
+		switch {
+		case f.Angehoerig && f.Erwerbsmaessig:
+			f.Variante = "erwerb"
+		case f.Angehoerig:
+			f.Variante = "privat"
+		default:
+			f.Variante = "fremd"
+		}
+	}
 }
 
 // Abgerechnet heißt: der Fall ist entschieden (erstattet oder abgelehnt).

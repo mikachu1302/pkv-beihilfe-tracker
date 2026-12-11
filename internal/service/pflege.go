@@ -36,9 +36,9 @@ type PflegeFallDTO struct {
 	Pflegegrad      int    `json:"pflegegrad"`
 	Von             string `json:"von"`
 	Bis             string `json:"bis"`
-	Kosten          string `json:"kosten"`
-	Angehoerig      bool   `json:"angehoerig"`
-	Erwerbsmaessig  bool   `json:"erwerbsmaessig"`
+	Entgelt         string `json:"entgelt"`
+	Aufwand         string `json:"aufwand"`
+	Variante        string `json:"variante"`
 	VerbrauchteTage int    `json:"verbrauchteTage"`
 	VerbrauchtCent  string `json:"verbraucht"`
 	GegenCent       string `json:"gegen"` // schon verbrauchte Kurzzeit- bzw. Verhinderungspflege
@@ -60,6 +60,7 @@ type PflegeErgebnisDTO struct {
 	Tage       int             `json:"tage"`
 	Wochen     int             `json:"wochen"`
 	Erstattung []PflegeTeilDTO `json:"erstattung"`
+	Grenze     string          `json:"grenze"`
 	Pflegegeld []PflegeTeilDTO `json:"pflegegeld"`
 	Summe      string          `json:"summe"`
 	Hinweise   []string        `json:"hinweise"`
@@ -107,9 +108,15 @@ func (s *Service) PflegeRechne(in PflegeFallDTO) (PflegeErgebnisDTO, error) {
 	if err != nil {
 		return PflegeErgebnisDTO{}, fmt.Errorf("Bis: %w", err)
 	}
-	kosten, err := money.Parse(in.Kosten)
+	entgelt, err := money.Parse(in.Entgelt)
 	if err != nil {
-		return PflegeErgebnisDTO{}, fmt.Errorf("Kosten: %w", err)
+		return PflegeErgebnisDTO{}, fmt.Errorf("Entgelt: %w", err)
+	}
+	aufwand := money.Cents(0)
+	if in.Aufwand != "" {
+		if aufwand, err = money.Parse(in.Aufwand); err != nil {
+			return PflegeErgebnisDTO{}, fmt.Errorf("Aufwand: %w", err)
+		}
 	}
 	verbraucht := money.Cents(0)
 	if in.VerbrauchtCent != "" {
@@ -124,8 +131,8 @@ func (s *Service) PflegeRechne(in PflegeFallDTO) (PflegeErgebnisDTO, error) {
 		}
 	}
 
-	fall := pflege.Ersatzpflege{Von: v.Time(), Bis: b.Time(), Kosten: int(kosten),
-		Angehoerig: in.Angehoerig, Erwerbsmaessig: in.Erwerbsmaessig}
+	fall := pflege.Ersatzpflege{Von: v.Time(), Bis: b.Time(), Entgelt: int(entgelt), Aufwand: int(aufwand),
+		Variante: variante(in.Variante)}
 
 	var (
 		e pflege.Ergebnis
@@ -157,6 +164,9 @@ func (s *Service) PflegeRechne(in PflegeFallDTO) (PflegeErgebnisDTO, error) {
 
 	out := PflegeErgebnisDTO{Tage: e.Tage, Wochen: e.Wochen, Hinweise: e.Hinweise,
 		Summe: money.Cents(e.Erstattung).String()}
+	if e.Grenze > 0 {
+		out.Grenze = money.Cents(e.Grenze).String()
+	}
 	for _, t := range erstattung {
 		out.Erstattung = append(out.Erstattung, PflegeTeilDTO{Name: t.Name, Prozent: t.Prozent,
 			Betrag: money.Cents(t.Betrag).String()})
@@ -184,4 +194,16 @@ func (s *Service) anteileAt(d civil.Date) ([]pflege.Anteil, error) {
 		return nil, fmt.Errorf("für den %s ist kein Versicherungsschutz hinterlegt", d.String())
 	}
 	return out, nil
+}
+
+// variante liest die Art der Ersatzperson; unbekannt oder leer gilt als fremd.
+func variante(s string) pflege.Variante {
+	switch s {
+	case "erwerb":
+		return pflege.AngehoerigErwerb
+	case "privat":
+		return pflege.AngehoerigPrivat
+	default:
+		return pflege.Fremd
+	}
 }

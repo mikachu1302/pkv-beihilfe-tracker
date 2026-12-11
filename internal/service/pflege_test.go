@@ -30,7 +30,7 @@ func TestPflegeRechneAufteilung(t *testing.T) {
 	s := newTestService(t)
 	e, err := s.PflegeRechne(PflegeFallDTO{
 		Art: "verhinderung", Pflegegrad: 3, Von: "2026-04-01", Bis: "2026-04-05",
-		Kosten: "600", Angehoerig: true, Vorlauf: true,
+		Entgelt: "600", Variante: "privat", Vorlauf: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestPflegeRechneGrenzen(t *testing.T) {
 	// Angehörige ohne Erwerbsmäßigkeit: zwei Monatsbeträge.
 	e, err := s.PflegeRechne(PflegeFallDTO{
 		Art: "verhinderung", Pflegegrad: 3, Von: "2026-04-01", Bis: "2026-04-14",
-		Kosten: "2000", Angehoerig: true, Vorlauf: true,
+		Entgelt: "2000", Variante: "privat", Vorlauf: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -67,13 +67,13 @@ func TestPflegeRechneGrenzen(t *testing.T) {
 	}
 	// Ohne Versicherungsschutz am Leistungstag kein Ergebnis.
 	if _, err := s.PflegeRechne(PflegeFallDTO{
-		Art: "kurzzeit", Pflegegrad: 3, Von: "2022-05-01", Bis: "2022-05-05", Kosten: "500",
+		Art: "kurzzeit", Pflegegrad: 3, Von: "2022-05-01", Bis: "2022-05-05", Entgelt: "500",
 	}); err == nil {
 		t.Error("2022 muss scheitern")
 	}
 	// Pflegegrad 1 hat keinen Anspruch.
 	if _, err := s.PflegeRechne(PflegeFallDTO{
-		Art: "kurzzeit", Pflegegrad: 1, Von: "2026-05-01", Bis: "2026-05-05", Kosten: "500",
+		Art: "kurzzeit", Pflegegrad: 1, Von: "2026-05-01", Bis: "2026-05-05", Entgelt: "500",
 	}); err == nil {
 		t.Error("Pflegegrad 1 muss scheitern")
 	}

@@ -27,23 +27,23 @@ export default function Pflege() {
         }
     }
 
-    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; kosten: string; angehoerig: boolean; erwerbsmaessig: boolean}) {
+    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; entgelt: string; aufwand: string; variante: string}) {
         setEditID(f.id);
         setArt(f.art === "kurzzeit" ? "kurzzeit" : "verhinderung");
         setGrad(String(f.pflegegrad));
         setVon(f.von);
         setBis(f.bis);
-        setKosten(f.kosten);
-        setAngehoerig(f.angehoerig);
-        setErwerb(f.erwerbsmaessig);
+        setEntgelt(f.entgelt);
+        setAufwand(f.aufwand);
+        setVariante(f.variante || "privat");
         setErgebnis(null);
         window.scrollTo({top: 0});
     }
 
     async function speichern() {
         setBusy(true);
-        await aktion(() => Svc.PflegeFallSpeichern({id: editID, art, pflegegrad: Number(grad), von, bis, kosten,
-            angehoerig, erwerbsmaessig: erwerb, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf}));
+        await aktion(() => Svc.PflegeFallSpeichern({id: editID, art, pflegegrad: Number(grad), von, bis,
+            entgelt, aufwand, variante, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf}));
         setEditID("");
         setBusy(false);
     }
@@ -52,9 +52,9 @@ export default function Pflege() {
     const [grad, setGrad] = useState("3");
     const [von, setVon] = useState("");
     const [bis, setBis] = useState("");
-    const [kosten, setKosten] = useState("");
-    const [angehoerig, setAngehoerig] = useState(true);
-    const [erwerb, setErwerb] = useState(false);
+    const [entgelt, setEntgelt] = useState("");
+    const [aufwand, setAufwand] = useState("");
+    const [variante, setVariante] = useState("privat");
     const [tage, setTage] = useState("0");
     const [verbraucht, setVerbraucht] = useState("");
     const [gegen, setGegen] = useState("");
@@ -70,8 +70,8 @@ export default function Pflege() {
         setError("");
         setErgebnis(null);
         try {
-            const dto: PflegeFallDTO = {art, pflegegrad: Number(grad), von, bis, kosten,
-                angehoerig, erwerbsmaessig: erwerb, verbrauchteTage: Number(tage), verbraucht, gegen, vorlauf};
+            const dto: PflegeFallDTO = {art, pflegegrad: Number(grad), von, bis, entgelt, aufwand, variante,
+                verbrauchteTage: Number(tage), verbraucht, gegen, vorlauf};
             setErgebnis(await Svc.PflegeRechne(dto));
         } catch (e) {
             setError(errMsg(e));
@@ -137,7 +137,10 @@ export default function Pflege() {
                     </Field>
                     <Field label="Von"><input type="date" value={von} onChange={e => setVon(e.target.value)} /></Field>
                     <Field label="Bis"><input type="date" value={bis} onChange={e => setBis(e.target.value)} /></Field>
-                    <Field label="Kosten"><input value={kosten} onChange={e => setKosten(e.target.value)} placeholder="0,00" /></Field>
+                    <Field label="Pflegeentgelt"><input value={entgelt} onChange={e => setEntgelt(e.target.value)} placeholder="0,00" /></Field>
+                    <Field label="Notwendige Aufwendungen" hint="Fahrt, Reinigung, Unterkunft – nur mit Nachweis">
+                        <input value={aufwand} onChange={e => setAufwand(e.target.value)} placeholder="0,00" />
+                    </Field>
                     <Field label="Bereits verbrauchte Tage im Jahr">
                         <input value={tage} onChange={e => setTage(e.target.value)} />
                     </Field>
@@ -148,8 +151,36 @@ export default function Pflege() {
                         <input value={gegen} onChange={e => setGegen(e.target.value)} placeholder="0,00" />
                     </Field>
                 </div>
-                <label className="check"><input type="checkbox" checked={angehoerig} onChange={e => setAngehoerig(e.target.checked)} /> Ersatzpflege durch Angehörige oder im Haushalt</label>
-                <label className="check"><input type="checkbox" checked={erwerb} onChange={e => setErwerb(e.target.checked)} /> erwerbsmäßig</label>
+                <h3>Wer ersetzt die Pflege?</h3>
+                <p className="muted small">
+                    Entgelt und Aufwendungen sind unterschiedlich hoch erstattungsfähig, je nachdem wer pflegt
+                    (§ 39 Abs. 2 und 3 SGB XI).
+                </p>
+                <label className="check">
+                    <input type="radio" name="variante" checked={variante === "fremd"} onChange={() => setVariante("fremd")}/>
+                    nicht verwandt, verschwägert und nicht im Haushalt – bis zum Jahresbetrag
+                </label>
+                <label className="check">
+                    <input type="radio" name="variante" checked={variante === "erwerb"} onChange={() => setVariante("erwerb")}/>
+                    verwandt bis zum zweiten Grad oder im Haushalt, erwerbsmäßig – bis zum Jahresbetrag
+                </label>
+                <label className="check">
+                    <input type="radio" name="variante" checked={variante === "privat"} onChange={() => setVariante("privat")}/>
+                    verwandt bis zum zweiten Grad oder im Haushalt, nicht erwerbsmäßig
+                </label>
+                {variante === "privat" && (
+                    <Notice kind="warn">
+                        Regelmäßig höchstens das Pflegegeld für zwei Monate (bei Pflegegrad 3: 1.198 €).
+                        Notwendige Aufwendungen gehen darüber hinaus, zusammen höchstens bis zum Jahresbetrag.
+                        Eine höhere Vergütung ist im Einzelfall begründbar.
+                    </Notice>
+                )}
+                {variante === "erwerb" && (
+                    <p className="muted small">
+                        Erwerbsmäßig heißt insbesondere: eine andere pflegebedürftige Person in den letzten 12 Monaten
+                        mindestens 8 Tage gepflegt – oder die Ersatzpflege länger als 4 Wochen am Stück.
+                    </p>
+                )}
                 <label className="check"><input type="checkbox" checked={vorlauf} onChange={e => setVorlauf(e.target.checked)} /> sechs Monate Pflege vorher</label>
                 <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>
                 <button onClick={speichern} disabled={busy || !von || !bis}>{editID ? "Änderungen speichern" : "Als offenen Fall speichern"}</button>
@@ -173,7 +204,7 @@ export default function Pflege() {
                             {(stand.faelle ?? []).map(f => (
                                 <tr key={f.id}>
                                     <td>{f.von} – {f.bis}</td>
-                                    <td>{f.art === "kurzzeit" ? "Kurzzeit" : "Verhinderung"}</td>
+                                    <td>{f.art === "kurzzeit" ? "Kurzzeit" : "Verhinderung"}<br/><span className="muted small">{f.variante === "erwerb" ? "Angehörige, erwerbsmäßig" : f.variante === "privat" ? "Angehörige" : "fremd"}</span></td>
                                     <td>{eur(f.kosten)}</td>
                                     <td>{eur(f.erstattung)}</td>
                                     <td>{eur(f.erstattet)}</td>
@@ -201,6 +232,7 @@ export default function Pflege() {
                 <section className="card">
                     <h2>Ergebnis</h2>
                     <p>{ergebnis.tage} Tage, {ergebnis.wochen} {ergebnis.wochen === 1 ? "Woche" : "Wochen"} · erstattungsfähig {eur(ergebnis.summe)}</p>
+                    {ergebnis.grenze && <p className="muted">Grenze bei Angehörigen, nicht erwerbsmäßig: {eur(ergebnis.grenze)} Pflegeentgelt</p>}
                     <table className="table">
                         <thead><tr><th>Kostenträger</th><th>Anteil</th><th>Betrag</th></tr></thead>
                         <tbody>

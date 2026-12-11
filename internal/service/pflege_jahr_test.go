@@ -1,10 +1,14 @@
 package service
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mikachu1302/pkv-beihilfe-tracker/internal/model"
+)
 
 func pflegeFall(kosten string) PflegeFallDTO {
 	return PflegeFallDTO{Art: "verhinderung", Pflegegrad: 3, Von: "2026-04-01", Bis: "2026-04-05",
-		Kosten: kosten, Angehoerig: true, Vorlauf: true}
+		Entgelt: kosten, Variante: "privat", Vorlauf: true}
 }
 
 // Offen und abgerechnet werden getrennt geführt; erst der Status
@@ -58,12 +62,12 @@ func TestPflegeJahrVerlauf(t *testing.T) {
 func TestPflegeJahrGrenze(t *testing.T) {
 	s := newTestService(t)
 	if _, err := s.PflegeFallSpeichern(PflegeFallDTO{Art: "verhinderung", Pflegegrad: 3,
-		Von: "2026-01-01", Bis: "2026-01-20", Kosten: "3000", Vorlauf: true}); err != nil {
+		Von: "2026-01-01", Bis: "2026-01-20", Entgelt: "3000", Vorlauf: true}); err != nil {
 		t.Fatal(err)
 	}
 	// Der zweite Fall passt nur noch mit dem Rest.
 	j, err := s.PflegeFallSpeichern(PflegeFallDTO{Art: "verhinderung", Pflegegrad: 3,
-		Von: "2026-02-01", Bis: "2026-02-10", Kosten: "1000", Vorlauf: true})
+		Von: "2026-02-01", Bis: "2026-02-10", Entgelt: "1000", Vorlauf: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,5 +114,63 @@ func TestPflegeJahrAendernUndTeilzahlung(t *testing.T) {
 	// Restbudget folgt dem erstatteten, nicht dem gerechneten Betrag.
 	if j.RestBudget != "3239.00" {
 		t.Errorf("Restbudget: %s", j.RestBudget)
+	}
+}
+
+// Die Variante entscheidet die Grenze: fremd und erwerbsmäßig bis zum
+// Jahresbetrag, privat nur zwei Monatsbeträge Entgelt plus Aufwendungen.
+func TestPflegeVarianteGrenzen(t *testing.T) {
+	s := newTestService(t)
+	fall := PflegeFallDTO{Art: "verhinderung", Pflegegrad: 3, Von: "2026-04-01", Bis: "2026-04-05",
+		Entgelt: "4000", Vorlauf: true}
+
+	fall.Variante = "fremd"
+	j, err := s.PflegeFallSpeichern(fall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Faelle[0].Erstattung != "3539.00" || j.Faelle[0].Variante != "fremd" {
+		t.Errorf("fremd: %+v", j.Faelle[0])
+	}
+	if _, err := s.PflegeFallLoeschen(j.Faelle[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Privat: Entgelt auf 1.198 € gedeckelt, Rest selbst zu tragen.
+	fall.Variante = "privat"
+	j, err = s.PflegeFallSpeichern(fall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Faelle[0].Erstattung != "1198.00" {
+		t.Errorf("privat: %+v", j.Faelle[0])
+	}
+	if _, err := s.PflegeFallLoeschen(j.Faelle[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Erwerbsmäßig zählt trotz Verwandtschaft wie fremd.
+	fall.Variante = "erwerb"
+	j, err = s.PflegeFallSpeichern(fall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Faelle[0].Erstattung != "3539.00" {
+		t.Errorf("erwerb: %+v", j.Faelle[0])
+	}
+}
+
+// Ein alter Satz ohne Variante gilt als fremd, sein Kostenbetrag als Entgelt.
+func TestPflegeAlterSatz(t *testing.T) {
+	var f model.PflegeFall
+	f.Kosten = 25000
+	f.EntgeltUndAufwand()
+	if f.Entgelt != 25000 || f.Variante != "fremd" {
+		t.Errorf("%+v", f)
+	}
+	f = model.PflegeFall{Kosten: 25000, Angehoerig: true}
+	f.EntgeltUndAufwand()
+	if f.Variante != "privat" {
+		t.Errorf("%+v", f)
 	}
 }
