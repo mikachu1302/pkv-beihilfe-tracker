@@ -24,6 +24,8 @@ type PflegeFallAnsichtDTO struct {
 	Entgelt        string `json:"entgelt"`
 	Aufwand        string `json:"aufwand"`
 	Variante       string `json:"variante"`
+	Minuten        int    `json:"minuten"`
+	Ganztag        bool   `json:"ganztag"`
 	Erstattung     string `json:"erstattung"`
 	Erstattet      string `json:"erstattet"`
 	Offen          string `json:"offen"`
@@ -73,7 +75,7 @@ func (s *Service) pflegeJahr(jahr int) (PflegeJahrDTO, error) {
 		d.Faelle = append(d.Faelle, PflegeFallAnsichtDTO{
 			ID: f.ID, Art: string(f.Art), Pflegegrad: f.Pflegegrad, Von: f.Von.String(), Bis: f.Bis.String(),
 			Kosten: f.Kosten.String(), Entgelt: f.Entgelt.String(), Aufwand: f.Aufwand.String(),
-			Variante: f.Variante, Erstattung: f.Erstattung.String(), Erstattet: f.Erstattet.String(),
+			Variante: f.Variante, Minuten: f.Minuten, Ganztag: f.Ganztag, Erstattung: f.Erstattung.String(), Erstattet: f.Erstattet.String(),
 			Offen: f.OffenBetrag().String(), Status: string(f.Status), Angehoerig: f.Angehoerig,
 			Erwerbsmaessig: f.Erwerbsmaessig, Note: f.Note,
 		})
@@ -158,7 +160,7 @@ func (s *Service) PflegeFallSpeichern(in PflegeFallDTO) (PflegeJahrDTO, error) {
 		Art: model.PflegeArt(in.Art), Pflegegrad: in.Pflegegrad, Von: von,
 		Entgelt: mustCents(in.Entgelt), Aufwand: mustCents(in.Aufwand),
 		Erstattung: mustCents(e.Summe), Variante: in.Variante, Vorlauf: in.Vorlauf,
-		Status: status, Note: in.Note,
+		Status: status, Note: in.Note, Minuten: in.Minuten, Ganztag: in.Ganztag,
 	}
 	fall.Kosten = fall.Entgelt + fall.Aufwand
 	fall.Angehoerig = in.Variante != "" && in.Variante != "fremd"

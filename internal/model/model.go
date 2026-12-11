@@ -105,6 +105,8 @@ type Settings struct {
 	// Pflege schaltet die Pflege-Seite frei (Pflegegeld, Verhinderungs- und
 	// Kurzzeitpflege). Ohne sie bleibt die App bei Rechnungen.
 	Pflege bool `json:"pflege,omitempty"`
+	// PflegeStamm füllt den Nachweis über die Verhinderungspflege.
+	PflegeStamm PflegeStammdaten `json:"pflegeStamm,omitzero"`
 }
 
 // RefundLayoutFor returns the remembered layout of a payer.

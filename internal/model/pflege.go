@@ -44,7 +44,11 @@ type PflegeFall struct {
 	Entgelt money.Cents `json:"entgelt,omitzero"`
 	Aufwand money.Cents `json:"aufwand,omitzero"`
 	// Variante: fremd, erwerb oder privat (siehe pflege.Variante).
-	Variante   string       `json:"variante,omitempty"`
+	Variante string `json:"variante,omitempty"`
+	// Minuten ist die Dauer einer stundenweisen Verhinderung; Ganztag kennzeichnet
+	// die ganztägige (Urlaub, Krankheit), für die nur Tage zählen.
+	Minuten    int          `json:"minuten,omitempty"`
+	Ganztag    bool         `json:"ganztag,omitempty"`
 	Erstattung money.Cents  `json:"erstattung,omitzero"`
 	Erstattet  money.Cents  `json:"erstattet,omitzero"`
 	Status     PflegeStatus `json:"status"`
@@ -86,3 +90,18 @@ func (f PflegeFall) OffenBetrag() money.Cents {
 	}
 	return f.Erstattung
 }
+
+// PflegeStammdaten stehen im Nachweis über die Verhinderungspflege (LBV 341a).
+type PflegeStammdaten struct {
+	BeihilfeName    string `json:"beihilfeName,omitempty"`
+	BeihilfeVorname string `json:"beihilfeVorname,omitempty"`
+	Personalnummer  string `json:"personalnummer,omitempty"`
+	PflegeName      string `json:"pflegeName,omitempty"`
+	PflegeVorname   string `json:"pflegeVorname,omitempty"`
+	ErsatzName      string `json:"ersatzName,omitempty"`
+	ErsatzAnschrift string `json:"ersatzAnschrift,omitempty"`
+	ErsatzGeburt    string `json:"ersatzGeburt,omitempty"`
+}
+
+// Leer prüft, ob noch nichts eingetragen ist.
+func (s PflegeStammdaten) Leer() bool { return s == PflegeStammdaten{} }

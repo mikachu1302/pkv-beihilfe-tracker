@@ -74,6 +74,8 @@ export default function Settings() {
     const years = s.years ?? [];
 
     const setPayer = (i: number, patch: Partial<PayerDTO>) => setS({...s, payers: payers.map((p, j) => (j === i ? {...p, ...patch} : p))});
+    const setStamm = (teil: Partial<SettingsDTO["pflegeStamm"]>) => setS({...s, pflegeStamm: {...s.pflegeStamm, ...teil}});
+
     const addPayer = (kind: "beihilfe" | "pkv") => setS({...s, payers: [...payers, {id: newPayerID(kind, payers), kind,
         name: "", claimDeadlineYears: 0, minClaimAmount: "", note: ""}]});
     const removePayer = (i: number) => setS({...s, payers: payers.filter((_, j) => j !== i)});
@@ -148,6 +150,34 @@ export default function Settings() {
                     Pflegeleistungen (Pflegegeld, Verhinderungs- und Kurzzeitpflege) verwalten
                 </label>
                 <p className="muted small">Blendet den Menüpunkt „Pflege“ ein. Gilt für diesen Datenordner, nicht nur für dieses Gerät.</p>
+                {s.pflege && (
+                    <div className="grid">
+                        <Field label="Beihilfeberechtigte Person – Name">
+                            <input value={s.pflegeStamm.beihilfeName} onChange={e => setStamm({beihilfeName: e.target.value})}/>
+                        </Field>
+                        <Field label="Vorname">
+                            <input value={s.pflegeStamm.beihilfeVorname} onChange={e => setStamm({beihilfeVorname: e.target.value})}/>
+                        </Field>
+                        <Field label="Personalnummer/Arbeitsgebiet">
+                            <input value={s.pflegeStamm.personalnummer} onChange={e => setStamm({personalnummer: e.target.value})}/>
+                        </Field>
+                        <Field label="Pflegebedürftige Person – Name">
+                            <input value={s.pflegeStamm.pflegeName} onChange={e => setStamm({pflegeName: e.target.value})}/>
+                        </Field>
+                        <Field label="Vorname">
+                            <input value={s.pflegeStamm.pflegeVorname} onChange={e => setStamm({pflegeVorname: e.target.value})}/>
+                        </Field>
+                        <Field label="Ersatzpflegeperson – Name">
+                            <input value={s.pflegeStamm.ersatzName} onChange={e => setStamm({ersatzName: e.target.value})}/>
+                        </Field>
+                        <Field label="Anschrift der Ersatzpflegeperson">
+                            <input value={s.pflegeStamm.ersatzAnschrift} onChange={e => setStamm({ersatzAnschrift: e.target.value})}/>
+                        </Field>
+                        <Field label="Geburtsdatum der Ersatzpflegeperson">
+                            <input value={s.pflegeStamm.ersatzGeburt} onChange={e => setStamm({ersatzGeburt: e.target.value})} placeholder="TT.MM.JJJJ"/>
+                        </Field>
+                    </div>
+                )}
 
                 <h2>Kostenträger</h2>
                 <p className="muted small">Beihilfestellen und private Krankenversicherungen. Frist und Mindestbetrag unterscheiden sich je nach Land – Bund (BBhV): 3 Jahre nach Rechnungsdatum, mehr als 200 € pro Antrag.</p>

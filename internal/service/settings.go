@@ -64,6 +64,7 @@ type SettingsDTO struct {
 	RefundLayouts    []RefundLayoutDTO `json:"refundLayouts"`
 	ClarifyTolerance string            `json:"clarifyTolerance"`
 	Pflege           bool              `json:"pflege"`
+	PflegeStamm      PflegeStammDTO    `json:"pflegeStamm"`
 }
 
 // SettingsResultDTO is returned after saving: the stored settings and remaining warnings.
@@ -72,8 +73,20 @@ type SettingsResultDTO struct {
 	Problems []ProblemDTO `json:"problems"`
 }
 
+// PflegeStammDTO sind die Angaben für den Verhinderungspflege-Nachweis.
+type PflegeStammDTO struct {
+	BeihilfeName    string `json:"beihilfeName"`
+	BeihilfeVorname string `json:"beihilfeVorname"`
+	Personalnummer  string `json:"personalnummer"`
+	PflegeName      string `json:"pflegeName"`
+	PflegeVorname   string `json:"pflegeVorname"`
+	ErsatzName      string `json:"ersatzName"`
+	ErsatzAnschrift string `json:"ersatzAnschrift"`
+	ErsatzGeburt    string `json:"ersatzGeburt"`
+}
+
 func settingsDTO(s *model.Settings) SettingsDTO {
-	d := SettingsDTO{Pflege: s.Pflege, Payers: []PayerDTO{}, Coverage: []CoverageDTO{}, Years: []YearSettingDTO{}, Aliases: []AliasDTO{},
+	d := SettingsDTO{Pflege: s.Pflege, PflegeStamm: PflegeStammDTO(s.PflegeStamm), Payers: []PayerDTO{}, Coverage: []CoverageDTO{}, Years: []YearSettingDTO{}, Aliases: []AliasDTO{},
 		RefundLayouts: []RefundLayoutDTO{}, ClarifyTolerance: s.Tolerance().String()}
 	for _, l := range s.RefundLayouts {
 		d.RefundLayouts = append(d.RefundLayouts, RefundLayoutDTO(l))
@@ -134,7 +147,7 @@ func settingsFromDTO(d SettingsDTO) (model.Settings, error) {
 			errs = append(errs, err.Error())
 		}
 	}
-	s := model.Settings{Pflege: d.Pflege}
+	s := model.Settings{Pflege: d.Pflege, PflegeStamm: model.PflegeStammdaten(d.PflegeStamm)}
 	taken := map[string]bool{}
 	for _, p := range d.Payers {
 		if p.ID != "" {

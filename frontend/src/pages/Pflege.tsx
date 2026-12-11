@@ -27,7 +27,7 @@ export default function Pflege() {
         }
     }
 
-    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; entgelt: string; aufwand: string; variante: string}) {
+    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; entgelt: string; aufwand: string; variante: string; minuten: number; ganztag: boolean}) {
         setEditID(f.id);
         setArt(f.art === "kurzzeit" ? "kurzzeit" : "verhinderung");
         setGrad(String(f.pflegegrad));
@@ -36,14 +36,27 @@ export default function Pflege() {
         setEntgelt(f.entgelt);
         setAufwand(f.aufwand);
         setVariante(f.variante || "privat");
+        setStunden(f.minuten ? String(f.minuten / 60).replace(".", ",") : "");
+        setGanztag(f.ganztag);
         setErgebnis(null);
         window.scrollTo({top: 0});
+    }
+
+    async function nachweisDrucken() {
+        setError("");
+        setNachweis([]);
+        try {
+            setNachweis((await Svc.PflegeNachweis(werteJahr, Number(monat))) ?? []);
+        } catch (e) {
+            setError(errMsg(e));
+        }
     }
 
     async function speichern() {
         setBusy(true);
         await aktion(() => Svc.PflegeFallSpeichern({id: editID, art, pflegegrad: Number(grad), von, bis,
-            entgelt, aufwand, variante, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf}));
+            entgelt, aufwand, variante, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf,
+            minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag}));
         setEditID("");
         setBusy(false);
     }
@@ -55,6 +68,8 @@ export default function Pflege() {
     const [entgelt, setEntgelt] = useState("");
     const [aufwand, setAufwand] = useState("");
     const [variante, setVariante] = useState("privat");
+    const [stunden, setStunden] = useState("");
+    const [ganztag, setGanztag] = useState(false);
     const [tage, setTage] = useState("0");
     const [verbraucht, setVerbraucht] = useState("");
     const [gegen, setGegen] = useState("");
@@ -64,6 +79,8 @@ export default function Pflege() {
     const [busy, setBusy] = useState(false);
     const [editID, setEditID] = useState("");
     const [teil, setTeil] = useState<Record<string, string>>({});
+    const [monat, setMonat] = useState(String(new Date().getMonth() + 1));
+    const [nachweis, setNachweis] = useState<string[]>([]);
 
     async function rechnen() {
         setBusy(true);
@@ -71,7 +88,8 @@ export default function Pflege() {
         setErgebnis(null);
         try {
             const dto: PflegeFallDTO = {art, pflegegrad: Number(grad), von, bis, entgelt, aufwand, variante,
-                verbrauchteTage: Number(tage), verbraucht, gegen, vorlauf};
+                verbrauchteTage: Number(tage), verbraucht, gegen, vorlauf,
+                minuten: Math.round(Number(stunden.replace(",", ".") || "0") * 60), ganztag};
             setErgebnis(await Svc.PflegeRechne(dto));
         } catch (e) {
             setError(errMsg(e));
@@ -137,6 +155,9 @@ export default function Pflege() {
                     </Field>
                     <Field label="Von"><input type="date" value={von} onChange={e => setVon(e.target.value)} /></Field>
                     <Field label="Bis"><input type="date" value={bis} onChange={e => setBis(e.target.value)} /></Field>
+                    <Field label="Stunden je Tag (stundenweise)">
+                        <input value={stunden} onChange={e => setStunden(e.target.value)} placeholder="z. B. 4,5" disabled={ganztag}/>
+                    </Field>
                     <Field label="Pflegeentgelt"><input value={entgelt} onChange={e => setEntgelt(e.target.value)} placeholder="0,00" /></Field>
                     <Field label="Notwendige Aufwendungen" hint="Fahrt, Reinigung, Unterkunft – nur mit Nachweis">
                         <input value={aufwand} onChange={e => setAufwand(e.target.value)} placeholder="0,00" />
@@ -181,6 +202,7 @@ export default function Pflege() {
                         mindestens 8 Tage gepflegt – oder die Ersatzpflege länger als 4 Wochen am Stück.
                     </p>
                 )}
+                <label className="check"><input type="checkbox" checked={ganztag} onChange={e => setGanztag(e.target.checked)}/> ganztägig (Urlaub, Krankheit)</label>
                 <label className="check"><input type="checkbox" checked={vorlauf} onChange={e => setVorlauf(e.target.checked)} /> sechs Monate Pflege vorher</label>
                 <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>
                 <button onClick={speichern} disabled={busy || !von || !bis}>{editID ? "Änderungen speichern" : "Als offenen Fall speichern"}</button>
@@ -196,6 +218,19 @@ export default function Pflege() {
                         abgerechnet {eur(stand.abgerechnet)}, offen {eur(stand.offen)}, Rest {eur(stand.restBudget)}
                     </p>
                     {(stand.hinweise ?? []).map(h => <Notice key={h} kind="warn">{h}</Notice>)}
+                    <div className="row">
+                        <Field label="Nachweis 341a für Monat">
+                            <select value={monat} onChange={e => setMonat(e.target.value)}>
+                                {Array.from({length: 12}, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                            </select>
+                        </Field>
+                        <button onClick={nachweisDrucken}>Nachweis als PDF erzeugen</button>
+                    </div>
+                    {nachweis.length > 0 && (
+                        <Notice kind="good">
+                            Erzeugt: {nachweis.join(", ")} – im Datenordner unter „nachweise“, zum Unterschreiben und Beilegen zum Beihilfeantrag (LBV 301).
+                        </Notice>
+                    )}
                     {(stand.faelle ?? []).length === 0 && <p className="muted">Noch nichts erfasst.</p>}
                     {(stand.faelle ?? []).length > 0 && (
                         <table className="table">
