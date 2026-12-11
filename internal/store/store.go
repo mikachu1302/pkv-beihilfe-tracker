@@ -60,6 +60,7 @@ const (
 	KindRefundDoc  Kind = "refund-document"
 	KindSubmission Kind = "submission"
 	KindAllowance  Kind = "allowance"
+	KindPflege     Kind = "pflege"
 )
 
 var kindDirs = map[Kind]string{
@@ -67,6 +68,7 @@ var kindDirs = map[Kind]string{
 	KindRefundDoc:  "erstattungen",
 	KindSubmission: "einreichungen",
 	KindAllowance:  "leistungen",
+	KindPflege:     "pflege",
 }
 
 const settingsID = "settings"
@@ -90,6 +92,7 @@ type Data struct {
 	RefundDocs  []model.RefundDoc
 	Submissions []model.Submission
 	Allowances  []model.Allowance
+	Pflege      []model.PflegeFall
 }
 
 // Issue is something the user should know about after loading (merged
@@ -323,6 +326,8 @@ func canonical(kind Kind, data json.RawMessage) (json.RawMessage, error) {
 		return recode[model.Submission](data)
 	case KindAllowance:
 		return recode[model.Allowance](data)
+	case KindPflege:
+		return recode[model.PflegeFall](data)
 	}
 	return nil, fmt.Errorf("unknown kind %q", kind)
 }
@@ -348,6 +353,8 @@ func appendRecord(d *Data, env envelope) error {
 		d.Submissions, err = appendDecoded(d.Submissions, env.Data)
 	case KindAllowance:
 		d.Allowances, err = appendDecoded(d.Allowances, env.Data)
+	case KindPflege:
+		d.Pflege, err = appendDecoded(d.Pflege, env.Data)
 	}
 	return err
 }
@@ -392,6 +399,12 @@ func pathFor(kind Kind, data json.RawMessage) (string, error) {
 			return "", err
 		}
 		id, year = v.ID, v.Date.Year()
+	case KindPflege:
+		var v model.PflegeFall
+		if err := json.Unmarshal(data, &v); err != nil {
+			return "", err
+		}
+		id, year = v.ID, v.Von.Year()
 	default:
 		return "", fmt.Errorf("unknown kind %q", kind)
 	}
@@ -428,6 +441,11 @@ func (s *Store) SaveSubmission(v model.Submission) (model.Submission, error) {
 // SaveAllowance writes an allowance.
 func (s *Store) SaveAllowance(v model.Allowance) (model.Allowance, error) {
 	return save(s, KindAllowance, v.ID, v)
+}
+
+// SavePflegeFall writes a nursing-care case.
+func (s *Store) SavePflegeFall(v model.PflegeFall) (model.PflegeFall, error) {
+	return save(s, KindPflege, v.ID, v)
 }
 
 func save[T any](s *Store, kind Kind, id string, rec T) (T, error) {

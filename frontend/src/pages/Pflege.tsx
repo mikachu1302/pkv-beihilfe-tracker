@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {Svc} from "../api";
-import type {PflegeFallDTO, PflegeErgebnisDTO, PflegeWerteDTO} from "../api";
+import type {PflegeFallDTO, PflegeErgebnisDTO, PflegeJahrDTO, PflegeWerteDTO} from "../api";
 import {ErrorNotice, Field, Loading, Notice} from "../components/ui";
 import {errMsg, eur} from "../lib/format";
 import {useBackend} from "../lib/useBackend";
@@ -14,6 +14,25 @@ export default function Pflege() {
     const jahr = new Date().getFullYear();
     const [werteJahr, setWerteJahr] = useState(jahr);
     const werte = useBackend(() => Svc.PflegeWerte(werteJahr), [werteJahr]);
+    const jahrStand = useBackend(() => Svc.PflegeJahr(werteJahr), [werteJahr]);
+    const stand: PflegeJahrDTO | undefined = jahrStand.data;
+
+    async function aktion(fn: () => Promise<unknown>) {
+        setError("");
+        try {
+            await fn();
+            await jahrStand.reload();
+        } catch (e) {
+            setError(errMsg(e));
+        }
+    }
+
+    async function speichern() {
+        setBusy(true);
+        await aktion(() => Svc.PflegeFallSpeichern({art, pflegegrad: Number(grad), von, bis, kosten,
+            angehoerig, erwerbsmaessig: erwerb, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf}));
+        setBusy(false);
+    }
 
     const [art, setArt] = useState<"verhinderung" | "kurzzeit">("verhinderung");
     const [grad, setGrad] = useState("3");
@@ -116,10 +135,45 @@ export default function Pflege() {
                 <label className="check"><input type="checkbox" checked={angehoerig} onChange={e => setAngehoerig(e.target.checked)} /> Ersatzpflege durch Angehörige oder im Haushalt</label>
                 <label className="check"><input type="checkbox" checked={erwerb} onChange={e => setErwerb(e.target.checked)} /> erwerbsmäßig</label>
                 <label className="check"><input type="checkbox" checked={vorlauf} onChange={e => setVorlauf(e.target.checked)} /> sechs Monate Pflege vorher</label>
-                <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>
+                <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>{
+                <button onClick={speichern} disabled={busy || !von || !bis}>Als offenen Fall speichern</button>}
                 {error && <ErrorNotice error={error} />}
             </section>
 
+            {stand && (
+                <section className="card">
+                    <h2>Jahr {stand.jahr}</h2>
+                    <p>
+                        {stand.tage} von 56 Tagen belegt, {stand.restTage} frei · Jahresbetrag {eur(stand.budget)}:
+                        abgerechnet {eur(stand.abgerechnet)}, offen {eur(stand.offen)}, Rest {eur(stand.restBudget)}
+                    </p>
+                    {(stand.hinweise ?? []).map(h => <Notice key={h} kind="warn">{h}</Notice>)}
+                    {(stand.faelle ?? []).length === 0 && <p className="muted">Noch nichts erfasst.</p>}
+                    {(stand.faelle ?? []).length > 0 && (
+                        <table className="table">
+                            <thead><tr><th>Zeitraum</th><th>Art</th><th>Kosten</th><th>Erstattung</th><th>Offen</th><th>Status</th><th/></tr></thead>
+                            <tbody>
+                            {(stand.faelle ?? []).map(f => (
+                                <tr key={f.id}>
+                                    <td>{f.von} – {f.bis}</td>
+                                    <td>{f.art === "kurzzeit" ? "Kurzzeit" : "Verhinderung"}</td>
+                                    <td>{eur(f.kosten)}</td>
+                                    <td>{eur(f.erstattung)}</td>
+                                    <td>{eur(f.offen)}</td>
+                                    <td>{f.status}</td>
+                                    <td>
+                                        {f.status === "offen" && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "eingereicht", ""))}>einreichen</button>{" "}</>}
+                                        {f.status !== "erstattet" && f.status !== "abgelehnt" && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "erstattet", ""))}>erstattet</button>{" "}</>}
+                                        {!f.status.startsWith("abge") && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "abgelehnt", ""))}>ablehnen</button>{" "}</>}
+                                        <button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeFallLoeschen(f.id))}>löschen</button>
+                                    </td>
+                                </tr>
+                            ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            )}
             {ergebnis && (
                 <section className="card">
                     <h2>Ergebnis</h2>

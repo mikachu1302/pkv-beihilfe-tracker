@@ -43,6 +43,9 @@ type PflegeFallDTO struct {
 	VerbrauchtCent  string `json:"verbraucht"`
 	GegenCent       string `json:"gegen"` // schon verbrauchte Kurzzeit- bzw. Verhinderungspflege
 	Vorlauf         bool   `json:"vorlauf"`
+	ID              string `json:"id,omitempty"`
+	Status          string `json:"status,omitempty"`
+	Note            string `json:"note,omitempty"`
 }
 
 // PflegeTeilDTO ist der Anteil eines Kostenträgers.
