@@ -30,10 +30,48 @@ const (
 
 // Timeouts of the quick requests: the health check before a request and the
 // model list. A quick request that times out means the server is not there.
+// A server on this machine answers at once; one elsewhere in the network or
+// on the internet needs DNS and a TLS handshake first (measured: 0.1–2 s for
+// DNS alone, so the short limits fired before the first byte).
 const (
 	HealthTimeout = 3 * time.Second
 	ListTimeout   = 6 * time.Second
+	// RemoteTimeout replaces the two above for servers that are not on this
+	// machine.
+	RemoteTimeout = 12 * time.Second
 )
+
+// isLocal reports whether the server is this machine: a provider instance on
+// the same PC, where the short timeouts are right.
+func (c *Client) isLocal() bool {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.TrimPrefix(u.Hostname(), "["), "]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	// A machine in the home network is not this one, but it is near: the
+	// short limits fit too (no DNS, no TLS).
+	return ip.IsPrivate()
+}
+
+// timeout is d for a server on this machine or in the home network, and
+// RemoteTimeout for one somewhere else.
+func (c *Client) timeout(d time.Duration) time.Duration {
+	if c.isLocal() {
+		return d
+	}
+	return RemoteTimeout
+}
 
 // Errors a caller may tell apart (errors.Is); the messages are shown as they are.
 var (
@@ -120,13 +158,16 @@ func NormalizeURL(in string) (string, error) {
 }
 
 // Health asks the server whether it is up (llama.cpp: GET /health, no key,
-// next to /v1). A server without /health (404) counts as up.
+// next to /v1). A server without /health (404) counts as up, and so does a
+// proxy in front of the server that answers anything – with 200 and whatever
+// body. The check only says "not unreachable"; the request after it decides.
 func (c *Client) Health(ctx context.Context) error {
 	base, err := c.base()
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, HealthTimeout)
+	timeout := c.timeout(HealthTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	health := strings.TrimSuffix(base, "/v1") + "/health"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, health, nil)
@@ -135,7 +176,7 @@ func (c *Client) Health(ctx context.Context) error {
 	}
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return c.quick(c.netError(ctx, err, HealthTimeout))
+		return c.quick(c.netError(ctx, err, timeout))
 	}
 	defer drain(resp)
 	switch {
@@ -179,7 +220,7 @@ func (c *Client) Models(ctx context.Context) ([]Model, error) {
 			} `json:"architecture"`
 		} `json:"data"`
 	}
-	if err := c.do(ctx, http.MethodGet, "/models", nil, &out, ListTimeout); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/models", nil, &out, c.timeout(ListTimeout)); err != nil {
 		return nil, c.quick(err)
 	}
 	models := make([]Model, 0, len(out.Data))
@@ -446,7 +487,7 @@ func (c *Client) quick(err error) error {
 }
 
 func (c *Client) notThere() error {
-	return fmt.Errorf("%w: %s antwortet nicht – läuft der Rechner mit dem KI-Server, ist er im WLAN?", ErrUnreachable, c.host())
+	return fmt.Errorf("%w: %s antwortet nicht – läuft der Rechner mit dem KI-Server oder ist die Adresse erreichbar (WLAN, Netz, Tippfehler)?", ErrUnreachable, c.host())
 }
 
 // seconds formats d for the user: "300 s", "0,05 s".
