@@ -216,6 +216,29 @@ func TestRefundNote(t *testing.T) {
 	}
 }
 
+func TestFixMojibake(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"OrthopÃ¤die am Marktplatz", "Orthopädie am Marktplatz"},
+		{"Praxis Dr. MÃ¼ller", "Praxis Dr. Müller"},
+		{"StraÃŸe", "Straße"},
+		{"Orthopädie am Marktplatz", "Orthopädie am Marktplatz"}, // already right
+		{"Praxis Berger", "Praxis Berger"},
+		{"", ""},
+		{"Müller & SÃ¶hne", "Müller & Söhne"}, // mixed: partly decoded
+		{"Ã", "Ã"}, // torn sequence stays
+	}
+	for _, c := range cases {
+		if got := fixMojibake(c.in); got != c.want {
+			t.Errorf("fixMojibake(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	a := Answer{Behandler: "OrthopÃ¤die am Marktplatz", Betrag: "190,00", Art: "rechnung"}
+	a.fix()
+	if a.Behandler != "Orthopädie am Marktplatz" || a.Betrag != "190,00" {
+		t.Errorf("fix: %+v", a)
+	}
+}
+
 func TestSchemaAndPrompt(t *testing.T) {
 	var s struct {
 		Properties map[string]struct {

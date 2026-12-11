@@ -327,7 +327,7 @@ def env_key() -> str:
         return os.environ["LLM_API_KEY"]
     env = Path(__file__).resolve().parent.parent / ".env"
     if env.is_file():
-        for line in env.read_text().splitlines():
+        for line in env.read_text(encoding="utf-8").splitlines():
             name, _, value = line.strip().partition("=")
             if name.strip() in ("API_KEY", "LLM_API_KEY") and value.strip():
                 return value.strip().strip('"').strip("'")
@@ -434,13 +434,50 @@ def parse_json(text: str) -> dict:
     return clean(data) if isinstance(data, dict) else {"_antwort": text}
 
 
+_CP1252 = {"€": 0x80, "‚": 0x82, "ƒ": 0x83, "„": 0x84, "…": 0x85, "†": 0x86, "‡": 0x87,
+           "ˆ": 0x88, "‰": 0x89, "Š": 0x8A, "‹": 0x8B, "Œ": 0x8C, "Ž": 0x8E, "‘": 0x91,
+           "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97, "˜": 0x98,
+           "™": 0x99, "š": 0x9A, "›": 0x9B, "œ": 0x9C, "ž": 0x9E, "Ÿ": 0x9F}
+
+
+def fix_mojibake(s: str) -> str:
+    """Doppelte Kodierung rückgängig machen: UTF-8, als Windows-1252 gelesen
+    („OrthopÃ¤die“). Backends einzelner Gateways liefern das so. Nur Paare, die
+    wirklich eine UTF-8-Sequenz sind, werden umgesetzt."""
+    if "Ã" not in s and "Â" not in s:
+        return s
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c in "ÃÂ" and i + 1 < len(s):
+            n = _CP1252.get(s[i + 1], ord(s[i + 1]) if ord(s[i + 1]) <= 0xFF else None)
+            if n is not None:
+                try:
+                    out.append(bytes((ord(c), n)).decode("utf-8"))
+                    i += 2
+                    continue
+                except UnicodeDecodeError:
+                    pass
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+def read_text_any(path: Path) -> str:
+    """Text als UTF-8, sonst als Windows-1252 – ältere Dateien schrieb die
+    cp1252-Vorgabe von Windows."""
+    b = path.read_bytes()
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp1252")
+
 def clean(v):
     """Werte als Zeichenketten (Listen und Objekte bleiben)."""
     if isinstance(v, dict):
         return {k: clean(x) for k, x in v.items()}
     if isinstance(v, list):
         return [clean(x) for x in v]
-    return "" if v is None else str(v).strip()
+    return "" if v is None else fix_mojibake(str(v).strip())
 
 
 # --- Vergleich ---------------------------------------------------------------------------------
@@ -581,7 +618,7 @@ def cmd_template(args):
     folder = Path(args.ordner).expanduser()
     check_folder(folder, args.trotzdem)
     path = folder / EXPECTED
-    data = json.loads(path.read_text()) if path.exists() else {"dokumente": {}}
+    data = json.loads(read_text_any(path)) if path.exists() else {"dokumente": {}}
     t = TYPES[args.art]
     added = 0
     for name in documents(folder):
@@ -589,7 +626,7 @@ def cmd_template(args):
             data["dokumente"][name] = {**({"art": args.art} if args.art != "beleg" else {}), **{k: "" for k in t["fields"]},
                                        **{k: [] for k in t["lists"]}}
             added += 1
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{path}: {added} Beleg(e) ergänzt, {len(data['dokumente'])} insgesamt. Bitte die erwarteten Werte eintragen "
           "(leere Felder werden nicht verglichen).")
 
@@ -683,7 +720,7 @@ def cmd_test(args):
         docs = {k: v for k, v in docs.items() if any(n in k for n in args.nur)}
     if not docs:
         sys.exit(f"{folder}: keine Belege gefunden")
-    expected = json.loads((folder / EXPECTED).read_text())["dokumente"] if (folder / EXPECTED).exists() else {}
+    expected = json.loads(read_text_any(folder / EXPECTED))["dokumente"] if (folder / EXPECTED).exists() else {}
     use_schema = not args.ohne_schema
     if not args.schluessel:
         print("Hinweis: kein API-Schlüssel (--schluessel, LLM_API_KEY oder API_KEY in .env) – der Server im Heimnetz verlangt einen.")
@@ -733,7 +770,7 @@ def cmd_test(args):
     out = folder / "ki-ergebnisse"
     out.mkdir(exist_ok=True)
     file = out / f"{datetime.now():%Y%m%d-%H%M%S}-{re.sub(r'[^A-Za-z0-9._-]+', '_', args.modell)}.json"
-    file.write_text(json.dumps({"server": args.server, "modell": args.modell, "json_schema": use_schema, "max_seite": args.max_seite,
+    file.write_text(encoding="utf-8", data=json.dumps({"server": args.server, "modell": args.modell, "json_schema": use_schema, "max_seite": args.max_seite,
                                 "ergebnisse": results}, ensure_ascii=False, indent=2) + "\n")
     print(f"\nAntworten gespeichert: {file}")
 
@@ -745,8 +782,8 @@ def cmd_evaluate(args):
     file = Path(args.datei).expanduser() if args.datei else (files[-1] if files else None)
     if not file or not file.exists():
         sys.exit(f"{folder}/ki-ergebnisse: keine gespeicherten Antworten")
-    expected = json.loads((folder / EXPECTED).read_text())["dokumente"]
-    data = json.loads(file.read_text())
+    expected = json.loads(read_text_any(folder / EXPECTED))["dokumente"]
+    data = json.loads(read_text_any(file))
     results, stats = [], {}
     print(f"{file.name}: {len(data['ergebnisse'])} Antworten\n")
     for old in data["ergebnisse"]:

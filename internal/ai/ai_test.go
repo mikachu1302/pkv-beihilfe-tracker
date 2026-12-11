@@ -52,6 +52,26 @@ func TestChat(t *testing.T) {
 	}
 }
 
+// A server on this machine or in the home network answers at once; one
+// somewhere else needs DNS and TLS first and gets the longer limits.
+func TestTimeoutByHost(t *testing.T) {
+	near := []string{"http://127.0.0.1:8080/v1", "http://localhost:8080/v1",
+		"http://[::1]:8080/v1", "http://192.168.178.38:8080/v1", "http://10.0.0.5:8080/v1"}
+	far := []string{"https://llm.example.org/v1", "https://203.0.113.9/v1"}
+	for _, u := range near {
+		c := &Client{URL: u}
+		if !c.isLocal() || c.timeout(HealthTimeout) != HealthTimeout {
+			t.Errorf("%s: not near (%v, %s)", u, c.isLocal(), c.timeout(HealthTimeout))
+		}
+	}
+	for _, u := range far {
+		c := &Client{URL: u}
+		if c.isLocal() || c.timeout(HealthTimeout) != RemoteTimeout {
+			t.Errorf("%s: not far (%v, %s)", u, c.isLocal(), c.timeout(HealthTimeout))
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
 	srv, _ := fakeServer(t, "Das kann ich nicht lesen.")
 	cases := []struct {
