@@ -142,6 +142,13 @@ export default function Settings() {
             {warnings.length > 0 && <Notice kind="warn"><ul>{warnings.map(w => <li key={w.text}>{w.text}</li>)}</ul></Notice>}
 
             <section className="panel">
+                <h2>Funktionen</h2>
+                <label className="check">
+                    <input type="checkbox" checked={s.pflege} onChange={e => setS({...s, pflege: e.target.checked})}/>
+                    Pflegeleistungen (Pflegegeld, Verhinderungs- und Kurzzeitpflege) verwalten
+                </label>
+                <p className="muted small">Blendet den Menüpunkt „Pflege“ ein. Gilt für diesen Datenordner, nicht nur für dieses Gerät.</p>
+
                 <h2>Kostenträger</h2>
                 <p className="muted small">Beihilfestellen und private Krankenversicherungen. Frist und Mindestbetrag unterscheiden sich je nach Land – Bund (BBhV): 3 Jahre nach Rechnungsdatum, mehr als 200 € pro Antrag.</p>
                 <table>

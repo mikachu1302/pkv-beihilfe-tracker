@@ -143,6 +143,12 @@ func (s *Service) PflegeFallSpeichern(in PflegeFallDTO) (PflegeJahrDTO, error) {
 	if status == "" {
 		status = model.PflegeOffen
 	}
+	if in.ID != "" {
+		// Beim Ändern bleibt der Stand, wenn keiner mitgegeben wird.
+		if alt, ok := s.pflegeFall(in.ID); ok && in.Status == "" {
+			status = alt.Status
+		}
+	}
 	fall := model.PflegeFall{
 		Art: model.PflegeArt(in.Art), Pflegegrad: in.Pflegegrad, Von: von,
 		Kosten: mustCents(in.Kosten), Erstattung: mustCents(e.Summe),
@@ -161,7 +167,8 @@ func (s *Service) PflegeFallSpeichern(in PflegeFallDTO) (PflegeJahrDTO, error) {
 		if !ok {
 			return PflegeJahrDTO{}, fmt.Errorf("Fall %q gibt es nicht", in.ID)
 		}
-		fall.ID, fall.Erstattet = alt.ID, alt.Erstattet
+		fall.ID = alt.ID
+		fall.Erstattet = alt.Erstattet
 	} else {
 		fall.ID = s.newID()
 	}

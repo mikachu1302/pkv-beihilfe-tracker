@@ -66,7 +66,15 @@ const NAV = [
 /** The menu entries: "Fragen" (last, so the shortcuts of the others stay) only while the AI is on. */
 function useNav() {
     const aiOn = useAIOn();
-    return NAV.filter(([to]) => to !== "/fragen" || aiOn);
+    const pflegeOn = usePflegeOn();
+    return NAV.filter(([to]) => (to !== "/fragen" || aiOn) && (to !== "/pflege" || pflegeOn));
+}
+
+/** Die Pflege-Seite gibt es nur, wenn sie in den Einstellungen eingeschaltet ist. */
+function usePflegeOn() {
+    const {dataVersion} = useApp();
+    const set = useBackend(() => Svc.GetSettings(), [dataVersion]);
+    return set.data?.pflege ?? false;
 }
 
 const NAV_KEY = "pkv.navCollapsed";

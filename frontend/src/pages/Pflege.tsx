@@ -27,10 +27,24 @@ export default function Pflege() {
         }
     }
 
+    function bearbeiten(f: {id: string; art: string; pflegegrad: number; von: string; bis: string; kosten: string; angehoerig: boolean; erwerbsmaessig: boolean}) {
+        setEditID(f.id);
+        setArt(f.art === "kurzzeit" ? "kurzzeit" : "verhinderung");
+        setGrad(String(f.pflegegrad));
+        setVon(f.von);
+        setBis(f.bis);
+        setKosten(f.kosten);
+        setAngehoerig(f.angehoerig);
+        setErwerb(f.erwerbsmaessig);
+        setErgebnis(null);
+        window.scrollTo({top: 0});
+    }
+
     async function speichern() {
         setBusy(true);
-        await aktion(() => Svc.PflegeFallSpeichern({art, pflegegrad: Number(grad), von, bis, kosten,
+        await aktion(() => Svc.PflegeFallSpeichern({id: editID, art, pflegegrad: Number(grad), von, bis, kosten,
             angehoerig, erwerbsmaessig: erwerb, verbrauchteTage: 0, verbraucht: "", gegen: "", vorlauf}));
+        setEditID("");
         setBusy(false);
     }
 
@@ -48,6 +62,8 @@ export default function Pflege() {
     const [ergebnis, setErgebnis] = useState<PflegeErgebnisDTO | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const [editID, setEditID] = useState("");
+    const [teil, setTeil] = useState<Record<string, string>>({});
 
     async function rechnen() {
         setBusy(true);
@@ -135,8 +151,9 @@ export default function Pflege() {
                 <label className="check"><input type="checkbox" checked={angehoerig} onChange={e => setAngehoerig(e.target.checked)} /> Ersatzpflege durch Angehörige oder im Haushalt</label>
                 <label className="check"><input type="checkbox" checked={erwerb} onChange={e => setErwerb(e.target.checked)} /> erwerbsmäßig</label>
                 <label className="check"><input type="checkbox" checked={vorlauf} onChange={e => setVorlauf(e.target.checked)} /> sechs Monate Pflege vorher</label>
-                <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>{
-                <button onClick={speichern} disabled={busy || !von || !bis}>Als offenen Fall speichern</button>}
+                <button className="primary" onClick={rechnen} disabled={busy || !von || !bis}>Rechnen</button>
+                <button onClick={speichern} disabled={busy || !von || !bis}>{editID ? "Änderungen speichern" : "Als offenen Fall speichern"}</button>
+                {editID && <button className="link" onClick={() => setEditID("")}>Bearbeiten beenden</button>}
                 {error && <ErrorNotice error={error} />}
             </section>
 
@@ -151,7 +168,7 @@ export default function Pflege() {
                     {(stand.faelle ?? []).length === 0 && <p className="muted">Noch nichts erfasst.</p>}
                     {(stand.faelle ?? []).length > 0 && (
                         <table className="table">
-                            <thead><tr><th>Zeitraum</th><th>Art</th><th>Kosten</th><th>Erstattung</th><th>Offen</th><th>Status</th><th/></tr></thead>
+                            <thead><tr><th>Zeitraum</th><th>Art</th><th>Kosten</th><th>Erstattung</th><th>Erstattet</th><th>Offen</th><th>Status</th><th/></tr></thead>
                             <tbody>
                             {(stand.faelle ?? []).map(f => (
                                 <tr key={f.id}>
@@ -159,9 +176,15 @@ export default function Pflege() {
                                     <td>{f.art === "kurzzeit" ? "Kurzzeit" : "Verhinderung"}</td>
                                     <td>{eur(f.kosten)}</td>
                                     <td>{eur(f.erstattung)}</td>
+                                    <td>{eur(f.erstattet)}</td>
                                     <td>{eur(f.offen)}</td>
                                     <td>{f.status}</td>
                                     <td>
+                                        <button className="link" style={{marginRight: 12}} onClick={() => bearbeiten(f)}>bearbeiten</button>
+                                        <input aria-label="erstatteter Betrag" style={{width: 90, marginRight: 4}} placeholder="0,00"
+                                               value={teil[f.id] ?? ""} onChange={e => setTeil({...teil, [f.id]: e.target.value})} />
+                                        <button className="link" style={{marginRight: 12}}
+                                                onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "erstattet", teil[f.id] ?? ""))}>buchen</button>
                                         {f.status === "offen" && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "eingereicht", ""))}>einreichen</button>{" "}</>}
                                         {f.status !== "erstattet" && f.status !== "abgelehnt" && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "erstattet", ""))}>erstattet</button>{" "}</>}
                                         {!f.status.startsWith("abge") && <><button className="link" style={{marginRight: 12}} onClick={() => aktion(() => Svc.PflegeStatusUpdate(f.id, "abgelehnt", ""))}>ablehnen</button>{" "}</>}

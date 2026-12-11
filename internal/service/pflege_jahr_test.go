@@ -75,3 +75,40 @@ func TestPflegeJahrGrenze(t *testing.T) {
 		t.Errorf("Deckelung: %+v", j.Faelle[1])
 	}
 }
+
+// Ändern hält den Stand; eine Teilerstattung bucht nur den geflossenen Betrag.
+func TestPflegeJahrAendernUndTeilzahlung(t *testing.T) {
+	s := newTestService(t)
+	j, err := s.PflegeFallSpeichern(pflegeFall("600"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := j.Faelle[0].ID
+
+	// Ändern ohne Status: bleibt offen, Kosten werden neu gerechnet.
+	aendern := pflegeFall("500")
+	aendern.ID = id
+	j, err = s.PflegeFallSpeichern(aendern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(j.Faelle) != 1 || j.Faelle[0].Kosten != "500.00" || j.Faelle[0].Status != "offen" {
+		t.Fatalf("ändern: %+v", j.Faelle)
+	}
+	if j.Offen != "500.00" {
+		t.Errorf("offen: %s", j.Offen)
+	}
+
+	// Teilerstattung: 300 von 500.
+	j, err = s.PflegeStatusUpdate(id, "erstattet", "300")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Abgerechnet != "300.00" || j.Faelle[0].Erstattet != "300.00" || j.Faelle[0].Offen != "0.00" {
+		t.Errorf("Teilzahlung: %+v", j)
+	}
+	// Restbudget folgt dem erstatteten, nicht dem gerechneten Betrag.
+	if j.RestBudget != "3239.00" {
+		t.Errorf("Restbudget: %s", j.RestBudget)
+	}
+}

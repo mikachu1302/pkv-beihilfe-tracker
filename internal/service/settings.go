@@ -63,6 +63,7 @@ type SettingsDTO struct {
 	Aliases          []AliasDTO        `json:"aliases"`
 	RefundLayouts    []RefundLayoutDTO `json:"refundLayouts"`
 	ClarifyTolerance string            `json:"clarifyTolerance"`
+	Pflege           bool              `json:"pflege"`
 }
 
 // SettingsResultDTO is returned after saving: the stored settings and remaining warnings.
@@ -72,7 +73,7 @@ type SettingsResultDTO struct {
 }
 
 func settingsDTO(s *model.Settings) SettingsDTO {
-	d := SettingsDTO{Payers: []PayerDTO{}, Coverage: []CoverageDTO{}, Years: []YearSettingDTO{}, Aliases: []AliasDTO{},
+	d := SettingsDTO{Pflege: s.Pflege, Payers: []PayerDTO{}, Coverage: []CoverageDTO{}, Years: []YearSettingDTO{}, Aliases: []AliasDTO{},
 		RefundLayouts: []RefundLayoutDTO{}, ClarifyTolerance: s.Tolerance().String()}
 	for _, l := range s.RefundLayouts {
 		d.RefundLayouts = append(d.RefundLayouts, RefundLayoutDTO(l))
@@ -133,7 +134,7 @@ func settingsFromDTO(d SettingsDTO) (model.Settings, error) {
 			errs = append(errs, err.Error())
 		}
 	}
-	s := model.Settings{}
+	s := model.Settings{Pflege: d.Pflege}
 	taken := map[string]bool{}
 	for _, p := range d.Payers {
 		if p.ID != "" {

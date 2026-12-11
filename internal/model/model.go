@@ -102,6 +102,9 @@ type Settings struct {
 	Aliases          []Alias          `json:"aliases,omitempty"`
 	RefundLayouts    []RefundLayout   `json:"refundLayouts,omitempty"`
 	ClarifyTolerance money.Cents      `json:"clarifyTolerance,omitzero"`
+	// Pflege schaltet die Pflege-Seite frei (Pflegegeld, Verhinderungs- und
+	// Kurzzeitpflege). Ohne sie bleibt die App bei Rechnungen.
+	Pflege bool `json:"pflege,omitempty"`
 }
 
 // RefundLayoutFor returns the remembered layout of a payer.
