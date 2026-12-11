@@ -22,6 +22,7 @@ import Inbox from "./pages/Inbox";
 import InvoiceForm from "./pages/InvoiceForm";
 import Invoices from "./pages/Invoices";
 import Overview from "./pages/Overview";
+import Pflege from "./pages/Pflege";
 import Settings from "./pages/Settings";
 import Setup from "./pages/Setup";
 
@@ -56,6 +57,7 @@ const NAV = [
     ["/rechnungen", "Rechnungen", "list"],
     ["/rechnung/neu", "Neue Rechnung", "plus"],
     ["/jahre", "Alle Jahre", "chart"],
+    ["/pflege", "Pflege", "heart"],
     ["/import", "Import", "import"],
     ["/einstellungen", "Einstellungen", "settings"],
     ["/fragen", "Fragen", "ask"],
@@ -64,7 +66,15 @@ const NAV = [
 /** The menu entries: "Fragen" (last, so the shortcuts of the others stay) only while the AI is on. */
 function useNav() {
     const aiOn = useAIOn();
-    return NAV.filter(([to]) => to !== "/fragen" || aiOn);
+    const pflegeOn = usePflegeOn();
+    return NAV.filter(([to]) => (to !== "/fragen" || aiOn) && (to !== "/pflege" || pflegeOn));
+}
+
+/** Die Pflege-Seite gibt es nur, wenn sie in den Einstellungen eingeschaltet ist. */
+function usePflegeOn() {
+    const {dataVersion} = useApp();
+    const set = useBackend(() => Svc.GetSettings(), [dataVersion]);
+    return set.data?.pflege ?? false;
 }
 
 const NAV_KEY = "pkv.navCollapsed";
@@ -183,6 +193,7 @@ function AppRoutes({status}: {status: StatusDTO}) {
                 <Route path="/rechnung/:id" element={<InvoiceForm/>}/>
                 <Route path="/jahre" element={<Overview/>}/>
                 <Route path="/fragen" element={<Ask/>}/>
+                <Route path="/pflege" element={<Pflege/>}/>
                 <Route path="/import" element={<Import/>}/>
                 <Route path="/einstellungen" element={<Settings/>}/>
                 <Route path="*" element={<Navigate to="/dashboard" replace/>}/>
@@ -308,6 +319,7 @@ const ICONS: Record<string, ReactNode> = {
     list: <><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></>,
     plus: <><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></>,
     chart: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></>,
+    heart: <><path d="M12 20s-7-4.4-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.6 12 20 12 20z"/></>,
     import: <><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></>,
     settings: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></>,
     collapse: <path d="M15 6l-6 6 6 6"/>,

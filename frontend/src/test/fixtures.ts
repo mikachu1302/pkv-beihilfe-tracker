@@ -33,7 +33,7 @@ export const payers: PayerDTO[] = [
 export const settings: SettingsDTO = {
     payers,
     coverage: [{from: "2023-01-01", shares: [{payerId: "bh", rate: "70"}, {payerId: "pkv", rate: "30"}]}],
-    years: [], aliases: [], refundLayouts: [], clarifyTolerance: "1.00",
+    years: [], aliases: [], refundLayouts: [], pflege: false, pflegeStamm: {beihilfeName: '', beihilfeVorname: '', personalnummer: '', pflegeName: '', pflegeVorname: '', ersatzName: '', ersatzAnschrift: '', ersatzGeburt: ''}, clarifyTolerance: "1.00",
 };
 
 /** A long list of invoices ("Praxis 1" …). */
