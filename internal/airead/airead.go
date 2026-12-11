@@ -79,6 +79,7 @@ func Read(ctx context.Context, c *ai.Client, in Input) (Result, error) {
 	if err := json.Unmarshal(ans.JSON, &a); err != nil {
 		return Result{}, fmt.Errorf("%w (%w)", ai.ErrAnswer, err)
 	}
+	a.fix()
 	r := Merge(a, in)
 	r.Pages, r.Took = len(pages), ans.Took
 	if total := max(in.TotalPages, len(in.Pages)); total > len(pages) {
