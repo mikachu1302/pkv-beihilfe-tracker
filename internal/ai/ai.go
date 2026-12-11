@@ -22,9 +22,13 @@ import (
 	"time"
 )
 
-// Defaults of the settings: the server in the home network (see docs/PLAN-v0.5.md).
+// Defaults of the settings. The default server is this machine (llama-server on
+// its usual port), not an address in a home network: 192.168.178.x exists in
+// every Fritzbox network, so such a default could send documents to an
+// unrelated device there. A server elsewhere in the network is set in
+// Settings · KI.
 const (
-	DefaultURL   = "http://192.168.178.38:8080/v1"
+	DefaultURL   = "http://127.0.0.1:8080/v1"
 	DefaultModel = "qwen3-vl-8b"
 )
 
